@@ -1,0 +1,181 @@
+---
+description: Food Scan — spec đầy đủ (chỉ khi cần; mặc định dùng 00-memory.mdc)
+globs: app/src/main/java/**,app/src/test/java/**,supabase/**,.cursor/**
+alwaysApply: false
+---
+
+# Food Scanner App — Product & Architecture
+
+> **Token:** luôn dùng `.cursor/rules/00-memory.mdc`. File này + `docs/API.md` chỉ khi implement sâu.
+
+**On-demand:** `docs/MEMORY.md` · `docs/FILE_MAP.md` · `docs/VIBE.md` · `docs/DECISIONS.md` · `docs/SETUP.md`
+
+## Mục đích
+
+Android app **chỉ quét món ăn bằng ảnh**: camera/gallery → Supabase Edge + Gemini → dinh dưỡng (tên, kcal, macro, summary, tips). Tuỳ chọn: rehydration, ads unlock.
+
+**Package gốc:** `com.weappsinc.scanfood`  
+**Không bắt buộc:** theo dõi nước, Room intake, Drink Water onboarding.
+
+## Stack
+
+| Layer | Công nghệ |
+|-------|-----------|
+| UI | Jetpack Compose, Material 3 |
+| Language | Kotlin |
+| Camera | CameraX |
+| Gallery | `PickVisualMedia` |
+| HTTP | OkHttp hoặc Ktor |
+| AI | Edge `rapid-function` + Gemini |
+| Quota local | DataStore / SharedPreferences (`FoodScanQuotaStore`) |
+| Ads (optional) | AdMob qua facade — **không** gọi SDK trong Composable |
+| Test | JUnit + coroutines-test |
+
+DI: `AiFoodModule` hoặc Hilt — **một graph**, không singleton thủ công trong UI.
+
+## Package (feature-first)
+
+```
+com.weappsinc.scanfood/
+  feature/foodscanner/
+    presentation/   # Host, Route, ViewModel, UiState, camera, picker, preview, result
+    domain/         # model, repository, use cases
+    data/           # repo impl, remote, parser, quota, network
+  feature/ai/       # AIService, AIRepository, GeminiCandidatesParser
+  core/device/      # AiClientIdProvider, DeviceFingerprintProvider
+  core/locale/      # AppLanguageProvider
+  core/di/          # AiFoodModule
+  ads/              # AdsFacade (optional)
+  ui/theme/         # FoodScannerTokens, FoodScannerDimens
+supabase/
+  functions/rapid-function/
+  migrations/       # food_scan_device_daily, peek/consume RPC
+```
+
+**Luồng bắt buộc:** `Route → ViewModel → UseCase → Repository → Remote`
+
+**MVVM/UDF:** `FoodScannerIntent` → `onIntent()` · `StateFlow<FoodAnalysisUiState>` · `FoodScannerEffect` (one-shot). Chi tiết: `docs/ARCHITECTURE.md`.
+
+- ViewModel: **không** `Context`, **không** navigate.
+- Composable: **không** HTTP/Gemini · chỉ `collectUiState` + `onIntent`.
+- **Một** `StateFlow` / flow — không tách loading/error flow riêng.
+
+## Phases (`FoodScannerPhase` + `FoodAnalysisViewModel`)
+
+| Phase | Màn hình | Hành vi |
+|-------|----------|---------|
+| `Unlock` | Landing | Rewarded ad → `markFoodScanRewardUnlock`; đã unlock → Start |
+| `Picker` | Bottom sheet | Camera / Gallery |
+| `Camera` | CameraX | Chụp → scale → Preview |
+| `Preview` | Ảnh + "Start AI" | Kiểm tra quota local trước API |
+| `Analyzing` | Loading | `AnalyzeFoodImageUseCase` |
+| `Result` | Nutrition | Macro, summary, tips, (optional) rehydration |
+
+Back stack: `onBackStep()` trong ViewModel — **không** pop route từ ViewModel.
+
+App calorie thuần có thể **bỏ `Unlock`** + ads, mở thẳng `Picker`.
+
+## Domain
+
+**`FoodAnalysis`:** `foodName`, `calories`, `protein`, `carbs`, `fat`, `summary`, `rehydrationMl`, `rehydrationNote`, `increaseTips`, `reduceTips`
+
+**`FoodScanResult<T>`:** `Success(data)` | `Error(error, debugMessage?)`
+
+**`FoodScanError` → UI string:** `NoInternet`, `MissingApiKey`, `ServerNotReady`, `Unauthorized`, `RateLimited`, `DailyScanQuotaExceeded`, `ApiFailure`, `InvalidResponse`
+
+**Quota:** server 3 scan/device/ngày (`FOOD_SCAN_DAILY_PER_DEVICE`); local `MAX_SCANS_PER_LOCAL_DAY = 3`; reward unlock 1/ngày → RPC `mark_food_scan_reward_unlock`.
+
+## Edge API (`BuildConfig.SUPABASE_FUNCTION_URL`)
+
+Auth: `Authorization: Bearer <anon>`, `apikey: <anon>`.
+
+### Scan (`promptVersion: food_nutrition_v1`)
+
+```json
+{
+  "language": "vi",
+  "imageBase64": "<jpeg base64>",
+  "mimeType": "image/jpeg",
+  "promptVersion": "food_nutrition_v1",
+  "clientId": "<uuid 32-64 hex>",
+  "deviceFingerprint": "<sha256 hex 64>",
+  "timezone": "Asia/Ho_Chi_Minh"
+}
+```
+
+Model: `gemini-2.5-flash-lite`, `responseMimeType: application/json`.  
+JSON keys (English): `food_name`, `calories`, `protein`, `carbs`, `fat`, `summary`, `rehydration_ml`, `rehydration_note`, `increase_tips`, `reduce_tips`.  
+Parse: `FoodAnalysisJsonParser` (fence markdown, alias keys). Consume quota **sau** JSON hợp lệ.
+
+### Peek (`food_quota_peek_v1`) / Reward (`food_reward_unlock_v1`)
+
+Peek: sync `scans_today`, `remaining`, `reward_unlocked_today`. Reward: sau ad.
+
+| error | FoodScanError |
+|-------|---------------|
+| `daily_scan_quota_exceeded` | `DailyScanQuotaExceeded` |
+| `rate_limit_exceeded` | `RateLimited` |
+| `missing_client_id` / `missing_device_fingerprint` | `ServerNotReady` / `MissingApiKey` |
+| `invalid_ai_response` | `InvalidResponse` |
+| offline | `NoInternet` |
+
+## Use cases bắt buộc
+
+- `AnalyzeFoodImageUseCase(bitmap)` → `FoodScanResult<FoodAnalysis>`
+- `SyncFoodScanQuotaUseCase()` — peek khi mở app
+- `MarkFoodScanRewardUnlockUseCase()` — sau rewarded ad
+
+## Ảnh
+
+`FoodBitmapScaler.scaleForScan` → JPEG q=80, base64 (≤ ~2MB edge). Recycle `pendingScanBitmap` khi back / `onCleared()`.
+
+## UI
+
+- `FoodScannerTokens`, `FoodScannerDimens` — không hardcode trong screen.
+- Strings: `strings.xml` prefix `food_scanner_*` + `stringResource()`.
+- Errors: `FoodScannerErrorMapper` từ `FoodScanError`.
+- Banner: footer result sau khi có kết quả — không chặn capture.
+
+## Build secrets (`local.properties`, không commit)
+
+```
+SUPABASE_FUNCTION_URL=https://<project>.supabase.co/functions/v1/rapid-function
+SUPABASE_ANON_KEY=<anon>
+```
+
+Edge: `GEMINI_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, optional `FOOD_SCAN_DAILY_PER_DEVICE`, `RATE_LIMIT_*`.
+
+## Tests bắt buộc
+
+- `FoodAnalysisJsonParserTest` — nhiều format / fenced JSON
+- `AnalyzeFoodImageUseCaseTest` — fake repository
+- ViewModel: phase transitions, quota block, back stack
+
+## Tham chiếu (port từ Drink Water)
+
+| Thành phần | File |
+|------------|------|
+| ViewModel | `FoodAnalysisViewModel.kt` |
+| Host | `FoodScannerHost.kt` |
+| Edge | `supabase/functions/rapid-function/index.ts` |
+| HTTP | `AIService.kt` |
+| DI | `AiFoodModule.kt` |
+| Migrations | `supabase/migrations/*food_scan*` |
+
+## KHÔNG làm
+
+- Business logic trong Composable
+- Gemini API key trên client
+- Nhiều `StateFlow` cho một screen
+- Throw exception thẳng lên UI — dùng `FoodScanResult` / `FoodScanError`
+- File > ~100 dòng — tách component / use case
+
+## Bootstrap checklist (repo này)
+
+1. Copy `feature/foodscanner`, `feature/ai`, `core/device`, `core/locale`, `core/di`
+2. Copy `supabase/functions/rapid-function` + migrations quota
+3. `Application` + `AiFoodModule`; `MainActivity` + `FoodScannerRoute` only
+4. Tuỳ chọn: bỏ `rehydration_*` ở Edge, model, UI nếu không liên quan nước
+5. `applicationId` `com.weappsinc.scanfood`, icon & Play listing riêng
+
+**Supabase:** có thể dùng chung project (quota theo device fingerprint) hoặc project riêng cho billing độc lập.

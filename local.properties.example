@@ -1,0 +1,5 @@
+# Copy to local.properties (never commit)
+sdk.dir=/Users/YOU/Library/Android/sdk
+
+SUPABASE_FUNCTION_URL=https://yivmawwsrwemscgrkgcw.supabase.co/functions/v1/rapid-function
+SUPABASE_ANON_KEY=your_anon_jwt_here

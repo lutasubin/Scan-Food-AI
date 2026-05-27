@@ -1,0 +1,14 @@
+---
+description: Food Scan — Kotlin/Compose (khi sửa feature/)
+globs: app/src/main/java/**/feature/**,app/src/test/java/**/feature/**
+alwaysApply: false
+---
+
+# Kotlin memory
+
+- `FoodScannerTokens`/`FoodScannerDimens` — no hardcoded colors/spacing in screens
+- Strings: `food_scanner_*` + `stringResource()`
+- `FoodScannerErrorMapper` for UI messages
+- CameraX + `PickVisualMedia` · scale `FoodBitmapScaler` before API
+- Tests: `FoodAnalysisJsonParserTest`, `AnalyzeFoodImageUseCaseTest`, VM phase tests
+- File map: `docs/FILE_MAP.md`

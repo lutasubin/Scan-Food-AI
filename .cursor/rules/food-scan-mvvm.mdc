@@ -1,0 +1,14 @@
+---
+description: MVVM + UDF state (feature presentation)
+globs: app/src/main/java/**/presentation/**,app/src/main/java/**/core/presentation/**
+alwaysApply: false
+---
+
+# MVVM memory
+
+- `StateFlow<FoodAnalysisUiState>` duy nhất · update bằng `.update { copy }`
+- User actions → `FoodScannerIntent` → `onIntent()` — không public method rời
+- One-shot UI → `FoodScannerEffect` + `Flow` (Snackbar), không nhét vào StateFlow
+- Composable: `collectAsStateWithLifecycle` + `onIntent` only
+- VM: no Context/Nav · Host render theo `uiState.phase`
+- Full spec: `docs/ARCHITECTURE.md`

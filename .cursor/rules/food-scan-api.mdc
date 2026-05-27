@@ -1,0 +1,18 @@
+---
+description: Food Scan — Edge API (chỉ khi sửa supabase/)
+globs: supabase/**
+alwaysApply: false
+---
+
+# API memory
+
+Function: `rapid-function` · Model: `gemini-2.5-flash-lite` · consume quota **sau** JSON hợp lệ.
+
+| promptVersion | Mục đích |
+|---------------|----------|
+| `food_nutrition_v1` | Scan + Gemini |
+| `food_quota_peek_v1` | Sync quota, no Gemini |
+| `food_reward_unlock_v1` | v1 **không dùng** |
+
+Scan keys: `food_name,calories,protein,carbs,fat,summary,increase_tips,reduce_tips` (bỏ rehydration v1).  
+Full contract: `docs/API.md`

@@ -1,0 +1,22 @@
+# scan_food — project ref yivmawwsrwemscgrkgcw
+# Run: supabase link --project-ref yivmawwsrwemscgrkgcw
+
+project_id = "yivmawwsrwemscgrkgcw"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 17
+
+[studio]
+enabled = true
+port = 54323
+
+[functions.rapid-function]
+verify_jwt = false

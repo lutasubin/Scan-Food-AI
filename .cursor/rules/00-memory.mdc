@@ -1,0 +1,27 @@
+---
+description: Food Scan — memory cốt lõi (~tiết kiệm token)
+alwaysApply: true
+---
+
+# Memory (ngắn)
+
+**App:** quét món ảnh → `rapid-function` + Gemini → macro/kcal/tips.  
+**Pkg:** `com.weappsinc.scanfood` · **Trạng thái:** chỉ thư mục `.gitkeep` + MainActivity scaffold; chưa code feature.
+
+**v1 đã chốt:** không Unlock/ads · không `rehydration_*` · không `MarkFoodScanRewardUnlockUseCase` · DI `AiFoodModule`.
+
+**Luồng:** `Route→VM→UC→Repo→Remote` · **MVVM/UDF:** `Intent↑` `StateFlow<UiState>↓` `Effect?` · VM: `onIntent()`, không Context/nav · UI: không HTTP.  
+**State:** 1 `FoodAnalysisUiState` + 1 `StateFlow` · `FoodScannerIntent` / `FoodScannerEffect` · spec `docs/ARCHITECTURE.md`.
+
+**Phases:** `Picker→Camera→Preview→Analyzing→Result` · back `onBackStep()` trong VM.
+
+**Quota:** 5 scan/device/ngày · project `yivmawwsrwemscgrkgcw` · UC: `AnalyzeFoodImage`, `SyncFoodScanQuota`.  
+**Ảnh:** `FoodBitmapScaler` JPEG80 base64 · recycle bitmap on back/clear.
+
+**API:** `food_nutrition_v1` + peek `food_quota_peek_v1` · auth anon Bearer+apikey · keys JSON `food_name,calories,protein,carbs,fat,summary,increase_tips,reduce_tips`.
+
+**Secrets:** `local.properties` → `BuildConfig.SUPABASE_*` (không commit).
+
+**Đọc thêm chỉ khi cần:** `docs/MEMORY.md` (1 trang) · `docs/FILE_MAP.md` (cây file) · `docs/API.md` (Edge) · `docs/SETUP.md` (build).
+
+**Không:** logic trong Composable · Gemini key client · nhiều StateFlow · throw lên UI.

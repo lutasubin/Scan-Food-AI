@@ -1,0 +1,25 @@
+<resources>
+    <string name="app_name">Food Scan</string>
+    <string name="food_scanner_picker_title">Scan your meal</string>
+    <string name="food_scanner_scans_remaining">%1$d scans remaining today</string>
+    <string name="food_scanner_use_camera">Take photo with camera</string>
+    <string name="food_scanner_pick_gallery">Choose from gallery</string>
+    <string name="food_scanner_start_analysis">Start AI analysis</string>
+    <string name="food_scanner_error_camera_permission">Camera permission is required to take photos</string>
+    <string name="food_scanner_analyzing">AI is analyzing…</string>
+    <string name="food_scanner_meal_nutrition">Meal Nutrition</string>
+    <string name="food_scanner_close">Close</string>
+    <string name="food_scanner_kcal">Kcal</string>
+    <string name="food_scanner_protein">Protein</string>
+    <string name="food_scanner_carbs">Carbs</string>
+    <string name="food_scanner_fat">Fat</string>
+    <string name="food_scanner_weight_strategy">Weight loss strategy</string>
+    <string name="food_scanner_error_no_internet">No internet connection</string>
+    <string name="food_scanner_error_config">App is not configured. Check Supabase keys.</string>
+    <string name="food_scanner_error_server">Server is not ready. Try again later.</string>
+    <string name="food_scanner_error_auth">Unauthorized. Check API keys.</string>
+    <string name="food_scanner_error_rate_limit">Too many requests. Please wait.</string>
+    <string name="food_scanner_error_quota">Daily scan limit reached (5/day).</string>
+    <string name="food_scanner_error_api">Analysis failed. Try again.</string>
+    <string name="food_scanner_error_invalid">Could not read AI response.</string>
+</resources>

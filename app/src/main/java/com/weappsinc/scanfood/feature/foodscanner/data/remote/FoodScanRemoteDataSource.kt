@@ -42,9 +42,9 @@ class FoodScanRemoteDataSource(
         return postAndMap(body) { json -> json.toString() }
     }
 
-    private inline fun <T> postAndMap(
+    private suspend inline fun <T> postAndMap(
         body: String,
-        mapper: (JSONObject) -> T?,
+        crossinline mapper: (JSONObject) -> T?,
     ): RemoteOutcome<T> {
         val result = aiService.postJson(body)
         result.exceptionOrNull()?.let { e ->

@@ -14,6 +14,8 @@ import com.weappsinc.scanfood.feature.foodscanner.domain.model.FoodScanError
 import com.weappsinc.scanfood.feature.foodscanner.domain.model.FoodScanQuotaStatus
 import com.weappsinc.scanfood.feature.foodscanner.domain.model.FoodScanResult
 import com.weappsinc.scanfood.feature.foodscanner.domain.repository.FoodScanRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 class FoodScanRepositoryImpl(
@@ -26,16 +28,16 @@ class FoodScanRepositoryImpl(
     private val quotaStore: FoodScanQuotaStore,
 ) : FoodScanRepository {
 
-    override suspend fun syncQuota(): FoodScanResult<FoodScanQuotaStatus> {
+    override suspend fun syncQuota(): FoodScanResult<FoodScanQuotaStatus> = withContext(Dispatchers.IO) {
         if (!networkChecker.isOnline()) {
-            return FoodScanResult.Error(FoodScanError.NoInternet)
+            return@withContext FoodScanResult.Error(FoodScanError.NoInternet)
         }
         val outcome = remote.peekQuota(
             clientId = clientIdProvider.getClientId(),
             deviceFingerprint = fingerprintProvider.getFingerprint(),
             timezone = languageProvider.getTimezoneId(),
         )
-        return when (outcome) {
+        when (outcome) {
             is FoodScanRemoteDataSource.RemoteOutcome.Success -> {
                 quotaStore.saveFromServer(
                     scansToday = outcome.data.scansToday,
@@ -49,58 +51,59 @@ class FoodScanRepositoryImpl(
         }
     }
 
-    override suspend fun analyzeFoodImage(bitmap: Bitmap): FoodScanResult<FoodAnalysis> {
-        if (!networkChecker.isOnline()) {
-            return FoodScanResult.Error(FoodScanError.NoInternet)
-        }
-        if (!quotaStore.hasLocalQuota()) {
-            return FoodScanResult.Error(FoodScanError.DailyScanQuotaExceeded)
-        }
-
-        val scaled = FoodBitmapScaler.scaleForScan(bitmap)
-        val shouldRecycleScaled = scaled !== bitmap
-        val base64 = FoodBitmapScaler.toJpegBase64(scaled, recycleAfter = shouldRecycleScaled)
-
-        val outcome = remote.scanFood(
-            clientId = clientIdProvider.getClientId(),
-            deviceFingerprint = fingerprintProvider.getFingerprint(),
-            timezone = languageProvider.getTimezoneId(),
-            language = languageProvider.getLanguageCode(),
-            imageBase64 = base64,
-            mimeType = "image/jpeg",
-        )
-
-        return when (outcome) {
-            is FoodScanRemoteDataSource.RemoteOutcome.Success -> {
-                val root = JSONObject(outcome.data)
-                val parseSource = when {
-                    root.has("nutrition") -> root.getJSONObject("nutrition").toString()
-                    else -> outcome.data
-                }
-                val analysis = parser.parse(parseSource)
-                    ?: return FoodScanResult.Error(FoodScanError.InvalidResponse)
-
-                root.optJSONObject("quota")?.let { q ->
-                    val status = FoodScanQuotaStatus(
-                        scansToday = q.optInt("scans_today"),
-                        remaining = q.optInt("remaining"),
-                        dailyLimit = q.optInt("daily_limit"),
-                    )
-                    quotaStore.saveFromServer(
-                        status.scansToday,
-                        status.remaining,
-                        status.dailyLimit,
-                    )
-                }
-
-                FoodScanResult.Success(analysis)
+    override suspend fun analyzeFoodImage(bitmap: Bitmap): FoodScanResult<FoodAnalysis> =
+        withContext(Dispatchers.IO) {
+            if (!networkChecker.isOnline()) {
+                return@withContext FoodScanResult.Error(FoodScanError.NoInternet)
             }
-            is FoodScanRemoteDataSource.RemoteOutcome.Failure -> {
-                outcome.quota?.let {
-                    quotaStore.saveFromServer(it.scansToday, it.remaining, it.dailyLimit)
+            if (!quotaStore.hasLocalQuota()) {
+                return@withContext FoodScanResult.Error(FoodScanError.DailyScanQuotaExceeded)
+            }
+
+            val scaled = FoodBitmapScaler.scaleForScan(bitmap)
+            val shouldRecycleScaled = scaled !== bitmap
+            val base64 = FoodBitmapScaler.toJpegBase64(scaled, recycleAfter = shouldRecycleScaled)
+
+            val outcome = remote.scanFood(
+                clientId = clientIdProvider.getClientId(),
+                deviceFingerprint = fingerprintProvider.getFingerprint(),
+                timezone = languageProvider.getTimezoneId(),
+                language = languageProvider.getLanguageCode(),
+                imageBase64 = base64,
+                mimeType = "image/jpeg",
+            )
+
+            when (outcome) {
+                is FoodScanRemoteDataSource.RemoteOutcome.Success -> {
+                    val root = JSONObject(outcome.data)
+                    val parseSource = when {
+                        root.has("nutrition") -> root.getJSONObject("nutrition").toString()
+                        else -> outcome.data
+                    }
+                    val analysis = parser.parse(parseSource)
+                        ?: return@withContext FoodScanResult.Error(FoodScanError.InvalidResponse)
+
+                    root.optJSONObject("quota")?.let { q ->
+                        val status = FoodScanQuotaStatus(
+                            scansToday = q.optInt("scans_today"),
+                            remaining = q.optInt("remaining"),
+                            dailyLimit = q.optInt("daily_limit"),
+                        )
+                        quotaStore.saveFromServer(
+                            status.scansToday,
+                            status.remaining,
+                            status.dailyLimit,
+                        )
+                    }
+
+                    FoodScanResult.Success(analysis)
                 }
-                FoodScanResult.Error(outcome.error, outcome.debugMessage)
+                is FoodScanRemoteDataSource.RemoteOutcome.Failure -> {
+                    outcome.quota?.let {
+                        quotaStore.saveFromServer(it.scansToday, it.remaining, it.dailyLimit)
+                    }
+                    FoodScanResult.Error(outcome.error, outcome.debugMessage)
+                }
             }
         }
-    }
 }

@@ -34,6 +34,10 @@ class FoodAnalysisViewModel(
     val effects: Flow<FoodScannerEffect> = _effects.receiveAsFlow()
 
     init {
+        refreshQuota()
+    }
+
+    private fun refreshQuota() {
         viewModelScope.launch {
             when (val result = syncFoodScanQuota()) {
                 is FoodScanResult.Success ->
@@ -79,7 +83,11 @@ class FoodAnalysisViewModel(
         viewModelScope.launch {
             when (val result = analyzeFoodFromUri(uri)) {
                 is FoodScanResult.Success -> {
-                    syncFoodScanQuota()
+                    when (val quota = syncFoodScanQuota()) {
+                        is FoodScanResult.Success ->
+                            _uiState.update { it.copy(scansRemainingToday = quota.data.remaining) }
+                        is FoodScanResult.Error -> Unit
+                    }
                     _uiState.update {
                         it.copy(
                             phase = FoodScannerPhase.Result,
